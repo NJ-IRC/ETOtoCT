@@ -1,0 +1,47 @@
+name: IRC NJ Daily Reconciliation
+
+on:
+  # ── Trigger 1: Power Automate calls this every morning ────────────────────
+  repository_dispatch:
+    types: [power-automate-trigger]
+
+  # ── Trigger 2: Scheduled fallback — 10:30am ET = 14:30 UTC ───────────────
+  schedule:
+    - cron: '30 14 * * 1-5'  # Mon-Fri only
+
+  # ── Trigger 3: Manual test from GitHub UI ─────────────────────────────────
+  workflow_dispatch:
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install pandas openpyxl python-dateutil boxsdk
+
+      - name: Run reconciliation script
+        env:
+          # Box credentials — stored as GitHub Secrets (never hardcoded)
+          BOX_CLIENT_ID:     ${{ secrets.BOX_CLIENT_ID }}
+          BOX_CLIENT_SECRET: ${{ secrets.BOX_CLIENT_SECRET }}
+          BOX_ENTERPRISE_ID: ${{ secrets.BOX_ENTERPRISE_ID }}
+        run: |
+          python scripts/ETOtoCT_part1_ProjectEnrollments.py
+
+      - name: Upload logs as artifact
+        if: always()  # upload logs even if script fails
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconciliation-logs
+          path: "*.log"
+          retention-days: 30
